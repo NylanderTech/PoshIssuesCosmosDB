@@ -5,13 +5,16 @@ param (
     [String] $HelpVersion = '1.0.0.0',
     [String] $mamlOutputFolder = ".\maml" #Path to the MAML output folder
 )
+
+# Load as dependency
+Import-Module ..\PoshIssues\PoshIssues\PoshIssues.psd1 -Force -Verbose
+
 # Build help files for the module using PlatyPS
 
 # https://learn.microsoft.com/en-us/powershell/utility-modules/platyps/overview?view=ps-modules
-
-Import-Module -Name $Path\$ModuleName.psd1 -Force
 Import-Module Microsoft.PowerShell.PlatyPS -Force -MinimumVersion 1.0.3
 
+Import-Module -Name $Path\$ModuleName.psd1 -Force -Verbose -Scope Global
 $newMarkdownCommandHelpSplat = @{
     CommandInfo = Get-Command -Module $ModuleName
     OutputFolder = $DocsPath
