@@ -59,12 +59,18 @@ function Write-IssueFixToCosmosDB {
         [Parameter(Mandatory=$false,ValueFromPipeline=$false,ValueFromPipelineByPropertyName=$false)]
         [Switch] $NoClobber,
         [Parameter(Mandatory=$false,ValueFromPipeline=$false,ValueFromPipelineByPropertyName=$false)]
-        [Switch] $PassThru
+        [Switch] $PassThru,
+        [Parameter(Mandatory=$false,ValueFromPipeline=$false,ValueFromPipelineByPropertyName=$false)]
+        [String] $CustomPartitionKeyValue
 	)
 	Process {
         #Make sure we got a fix passed
         if ($Fix.PSObject.TypeNames[0] -eq 'PoshIssues.Fix') {
-            $_partitionKey = $Fix.checkName
+            if ($CustomPartitionKeyValue) {
+                $_partitionKey = $CustomPartitionKeyValue
+            } else {
+                $_partitionKey = $Fix.checkName
+            }
 
             # Add URI property to fix object to indicate where it was saved in Cosmos DB
             $_url = "$($DbContext.BaseUri)$(Get-CosmosDbDocumentResourcePath -Database $DbContext.Database -CollectionId $CollectionName -Id $Fix.Id)"
@@ -300,16 +306,35 @@ function Move-IssueFixFromCosmosDB {
         [Parameter(Mandatory=$true,Position=2,ValueFromPipeline=$false,ValueFromPipelineByPropertyName=$false)]
         [String] $FromCollectionName,
         [Parameter(Mandatory=$true,Position=3,ValueFromPipeline=$false,ValueFromPipelineByPropertyName=$false)]
-        [String] $ToCollectionName
+        [String] $ToCollectionName,
+        [Parameter(Mandatory=$true,ValueFromPipeline=$false,ValueFromPipelineByPropertyName=$false)]
+        [String] $CustomFromPartitionKeyValue,
+        [Parameter(Mandatory=$true,ValueFromPipeline=$false,ValueFromPipelineByPropertyName=$false)]
+        [String] $CustomToPartitionKeyValue
     )
     Process {
         #Make sure we got a fix passed
         if ($Fix.PSObject.TypeNames[0] -eq 'PoshIssues.Fix') {
             Write-Verbose "Moving document with ID '$($Fix.Id)' from collection '$FromCollectionName' to collection '$ToCollectionName'."            
+            #TODO: Should I read the fix from the original or just delete it and trust the fix passed is accurate?
+
+            #Use _statusDateTimeUTC for partition key in ToCollectionName and checkName for FromCollectionName unless overridden by CustomFromPartitionKeyValue and CustomToPartitionKeyValue parameters
+            if ($CustomFromPartitionKeyValue) {
+                $_fromPartitionKey = $CustomFromPartitionKeyValue
+            } else {
+                $_fromPartitionKey = $Fix.checkName
+            }
+            if ($CustomToPartitionKeyValue) {
+                $_toPartitionKey = $CustomToPartitionKeyValue
+            } else {
+                $_toPartitionKey = $Fix._statusDateTimeUTC
+            }
+
             # Add to ToCollectionName
-            Write-IssueFixToCosmosDB -Fix $Fix -CollectionName $ToCollectionName -DbContext $DbContext
+            Write-IssueFixToCosmosDB -Fix $Fix -CollectionName $ToCollectionName -DbContext $DbContext -PartitionKeyValue $_toPartitionKey
+            
             # Remove from FromCollectionName
-            Remove-IssueFixFromCosmosDB -Fix $Fix -CollectionName $FromCollectionName -DbContext $DbContext
+            Remove-IssueFixFromCosmosDB -Fix $Fix -CollectionName $FromCollectionName -DbContext $DbContext -PartitionKeyValue $_fromPartitionKey
         }
     }
 }
